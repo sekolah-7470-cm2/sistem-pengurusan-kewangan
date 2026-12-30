@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Portal Kewangan Sekolah Kebangsaan Bahang",
+  "description": "Sistem pengurusan kewangan digital rasmi Sekolah Kebangsaan Bahang, Penampang, Sabah (KPM).",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
