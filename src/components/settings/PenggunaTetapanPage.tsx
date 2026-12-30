@@ -306,7 +306,7 @@ export function PenggunaTetapanPage({
                 {canUploadLogo && (
                   <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-[#7A1426] text-white text-xs font-medium hover:bg-[#540D1B] cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
-                    {logoDataUrl ? 'Tukar Logo Rasmi' : 'Muat Naik Logo Rasmi'}
+                    {logoDataUrl ? 'Tukar Logo' : 'Muat Naik Logo'}
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/svg+xml,image/webp"
@@ -319,13 +319,13 @@ export function PenggunaTetapanPage({
                     />
                   </label>
                 )}
-                {logoDataUrl && canUploadLogo && (
+                {canUploadLogo && (
                   <button
                     type="button"
                     onClick={onRemoveLogo}
-                    className="block text-xs text-[#B91C1C] hover:underline cursor-pointer"
+                    className="block text-xs text-[#525B6E] hover:text-[#7A1426] hover:underline cursor-pointer"
                   >
-                    Buang Logo
+                    Kembali ke Logo Rasmi Asal
                   </button>
                 )}
               </div>

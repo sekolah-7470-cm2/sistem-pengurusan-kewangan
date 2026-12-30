@@ -34,6 +34,7 @@ import {
   saveSessionUserId,
 } from './services/storage';
 import { ToastMessage, ToastStack } from './components/ui/Primitives';
+import { OFFICIAL_SK_BAHANG_LOGO } from './components/ui/SchoolLogo';
 import { LoginPage } from './components/auth/LoginPage';
 import { AppShell } from './components/layout/AppShell';
 import { GlobalSearchModal } from './components/modals/GlobalSearchModal';
@@ -77,7 +78,23 @@ export default function App() {
       }
       if (loaded.schoolProfile.logoAttachmentId) {
         const url = await getFileDataUrl(loaded.schoolProfile.logoAttachmentId);
-        setLogoDataUrl(url);
+        if (url) {
+          setLogoDataUrl(url);
+          return;
+        }
+      }
+      try {
+        const resp = await fetch(OFFICIAL_SK_BAHANG_LOGO);
+        if (resp.ok) {
+          const blob = await resp.blob();
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            if (typeof reader.result === 'string') setLogoDataUrl(reader.result);
+          };
+          reader.readAsDataURL(blob);
+        }
+      } catch {
+        // SchoolLogo falls back directly to OFFICIAL_SK_BAHANG_LOGO
       }
     })();
   }, []);
@@ -177,7 +194,21 @@ export default function App() {
     if (db?.schoolProfile.logoAttachmentId) {
       await deleteFileBlob(db.schoolProfile.logoAttachmentId);
     }
-    setLogoDataUrl(null);
+    try {
+      const resp = await fetch(OFFICIAL_SK_BAHANG_LOGO);
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (typeof reader.result === 'string') setLogoDataUrl(reader.result);
+        };
+        reader.readAsDataURL(blob);
+      } else {
+        setLogoDataUrl(null);
+      }
+    } catch {
+      setLogoDataUrl(null);
+    }
     updateDb((prev) => ({
       ...prev,
       schoolProfile: {
@@ -186,7 +217,7 @@ export default function App() {
         updatedAt: new Date().toISOString(),
       },
     }));
-    toast('info', 'Logo rasmi dibuang. Ruang monogram SKB dipaparkan semula.');
+    toast('info', 'Logo dikembalikan kepada logo rasmi asal SK Bahang.');
   };
 
   const handleLoadDemo = () => {

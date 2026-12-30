@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, User, ExternalLink, Upload } from 'lucide-react';
+import { Eye, EyeOff, Lock, User, ExternalLink } from 'lucide-react';
 import { SchoolProfile, UserAccount } from '../../types/finance';
 import { ROLE_LABELS } from '../../utils/constants';
 import { SchoolLogo } from '../ui/SchoolLogo';
@@ -39,13 +39,6 @@ export function LoginPage({
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    await onUploadLogo(file);
-    e.target.value = '';
   };
 
   return (
@@ -168,23 +161,6 @@ export function LoginPage({
               {loading ? 'Mengesahkan...' : 'Log Masuk ke Portal'}
             </Button>
           </form>
-
-          {/* Optional logo upload notice when official emblem not yet uploaded */}
-          {!logoDataUrl && (
-            <div className="mt-4 flex items-center justify-between gap-3 px-4 py-3 bg-white border border-[#E2E5EB] rounded-lg text-xs text-[#525B6E]">
-              <span>Belum memuat naik logo rasmi SK Bahang?</span>
-              <label className="inline-flex items-center gap-1.5 font-semibold text-[#7A1426] hover:underline cursor-pointer whitespace-nowrap shrink-0">
-                <Upload className="w-3.5 h-3.5" />
-                Muat Naik
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/svg+xml,image/webp"
-                  onChange={handleLogoFile}
-                  className="hidden"
-                />
-              </label>
-            </div>
-          )}
 
           {/* Quick Role Reference (Clearly Labeled Initial Accounts) */}
           <div className="mt-5">
