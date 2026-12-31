@@ -371,14 +371,30 @@ export default function App() {
                   makeAuditLog(
                     currentUser,
                     isNew ? 'TAMBAH' : 'KEMASKINI',
-                    'Buku Tunai',
-                    `${entry.noRujukan} — ${entry.butiran}`,
+                    'Nota Minta',
+                    `${entry.noRujukan ? `${entry.noRujukan} — ` : ''}${entry.butiran}`,
                     entry.id
                   ),
                   ...prev.auditTrail,
                 ].slice(0, 500),
               }));
-              toast('success', `Transaksi ${entry.noRujukan} berjaya disimpan.`);
+              toast('success', `Rekod Nota Minta berjaya disimpan.`);
+            }}
+            onImportEntries={(entries: BukuTunaiEntry[]) => {
+              updateDb((prev) => ({
+                ...prev,
+                bukuTunai: [...prev.bukuTunai, ...entries],
+                auditTrail: [
+                  makeAuditLog(
+                    currentUser,
+                    'IMPORT_CSV',
+                    'Nota Minta',
+                    `Mengimport ${entries.length} rekod daripada fail CSV Nota Minta.`
+                  ),
+                  ...prev.auditTrail,
+                ].slice(0, 500),
+              }));
+              toast('success', `${entries.length} rekod Nota Minta berjaya diimport daripada CSV.`);
             }}
             onDelete={(id: string) => {
               const target = db.bukuTunai.find((x) => x.id === id);
@@ -386,11 +402,11 @@ export default function App() {
                 ...prev,
                 bukuTunai: prev.bukuTunai.filter((x) => x.id !== id),
                 auditTrail: [
-                  makeAuditLog(currentUser, 'PADAM', 'Buku Tunai', `Memadam ${target?.noRujukan || id}`, id),
+                  makeAuditLog(currentUser, 'PADAM', 'Nota Minta', `Memadam ${target?.butiran || id}`, id),
                   ...prev.auditTrail,
                 ].slice(0, 500),
               }));
-              toast('info', 'Transaksi Buku Tunai dipadam.');
+              toast('info', 'Rekod Nota Minta dipadam.');
             }}
           />
         )}
@@ -510,7 +526,7 @@ export default function App() {
                             id: genId('not'),
                             tarikh: todayISO(),
                             tajuk: `Baucar ${target.noBaucar} diluluskan`,
-                            mesej: `Direkodkan secara automatik ke Buku Tunai (RM ${target.jumlah.toFixed(2)}).`,
+                            mesej: `Direkodkan secara automatik ke Nota Minta (RM ${target.jumlah.toFixed(2)}).`,
                             jenis: 'BERJAYA' as const,
                             dibaca: false,
                             pautan: 'buku-tunai' as PageRoute,
@@ -541,7 +557,7 @@ export default function App() {
               toast(
                 action === 'TOLAK' ? 'info' : 'success',
                 action === 'LULUS'
-                  ? `Baucar ${target.noBaucar} diluluskan dan direkod terus ke Buku Tunai.`
+                  ? `Baucar ${target.noBaucar} diluluskan dan direkod terus ke Nota Minta.`
                   : `Status baucar ${target.noBaucar} dikemas kini.`
               );
             }}
@@ -595,7 +611,7 @@ export default function App() {
                   ...prev.auditTrail,
                 ].slice(0, 500),
               }));
-              toast('success', `Resit ${r.noResit} dijana dan direkod ke Buku Tunai.`);
+              toast('success', `Resit ${r.noResit} dijana dan direkod ke Nota Minta.`);
             }}
           />
         )}

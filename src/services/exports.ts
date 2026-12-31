@@ -76,52 +76,48 @@ export function exportBukuTunaiPDF(
   logoDataUrl?: string | null
 ) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const startY = drawPdfHeader(doc, profile, 'Buku Tunai Digital', subtitle, logoDataUrl);
+  const startY = drawPdfHeader(doc, profile, 'Nota Minta — Rekod Perbelanjaan', subtitle, logoDataUrl);
 
-  const totalTerimaan = entries.reduce((acc, e) => acc + e.terimaan, 0);
-  const totalBayaran = entries.reduce((acc, e) => acc + e.bayaran, 0);
+  const totalDebit = entries.reduce((acc, e) => acc + e.terimaan, 0);
+  const totalKredit = entries.reduce((acc, e) => acc + e.bayaran, 0);
   const bakiAkhir = entries.length > 0 ? entries[entries.length - 1].bakiTerkumpul : 0;
 
   autoTable(doc, {
     startY,
     head: [[
-      'Tarikh',
-      'No. Rujukan',
-      'Butiran Transaksi',
-      'Kod Akaun',
-      'Unit / Panitia',
-      'Terimaan (RM)',
-      'Bayaran (RM)',
-      'Baki (RM)',
+      'TARIKH',
+      'PERKARA',
+      'NO. SIRI NOTA MINTA',
+      'DEBIT (RM)',
+      'KREDIT (RM)',
+      'BAKI (RM)',
     ]],
     body: entries.map((e) => [
       formatTarikhRingkas(e.tarikh),
-      e.noRujukan,
       e.butiran,
-      e.kodAkaun,
-      getUnitLabel(e.unitType, e.panitiaId),
+      e.noRujukan || '-',
       e.terimaan > 0 ? formatNumber(e.terimaan) : '-',
       e.bayaran > 0 ? formatNumber(e.bayaran) : '-',
       formatNumber(e.bakiTerkumpul),
     ]),
     foot: [[
-      '', '', 'JUMLAH KESELURUHAN', '', '',
-      formatNumber(totalTerimaan),
-      formatNumber(totalBayaran),
+      '', 'JUMLAH KESELURUHAN', '',
+      formatNumber(totalDebit),
+      formatNumber(totalKredit),
       formatNumber(bakiAkhir),
     ]],
-    styles: { fontSize: 8, cellPadding: 2.5, textColor: [29, 36, 51] },
+    styles: { fontSize: 8.5, cellPadding: 2.8, textColor: [29, 36, 51] },
     headStyles: { fillColor: [122, 20, 38], textColor: [255, 255, 255], fontStyle: 'bold' },
     footStyles: { fillColor: [241, 243, 246], textColor: [29, 36, 51], fontStyle: 'bold' },
     columnStyles: {
+      3: { halign: 'right' },
+      4: { halign: 'right' },
       5: { halign: 'right' },
-      6: { halign: 'right' },
-      7: { halign: 'right' },
     },
     margin: { left: 14, right: 14 },
   });
 
-  doc.save(`Buku_Tunai_SK_Bahang_${new Date().toISOString().slice(0, 10)}.pdf`);
+  doc.save(`Nota_Minta_SK_Bahang_${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
 export function exportBaucarPDF(

@@ -395,7 +395,7 @@ export function DashboardPage({
         <Panel className="p-5 lg:col-span-6">
           <div className="mb-4">
             <h2 className="text-sm font-bold text-[#1D2433]">Analisis Baki Semasa</h2>
-            <p className="text-xs text-[#6E778A]">Trend baki terkumpul Buku Tunai sepanjang tahun</p>
+            <p className="text-xs text-[#6E778A]">Trend baki terkumpul Nota Minta sepanjang tahun</p>
           </div>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">

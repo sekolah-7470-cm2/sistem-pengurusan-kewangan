@@ -1,5 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Printer, FileDown, FileSpreadsheet, Search, Lock } from 'lucide-react';
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Printer,
+  FileDown,
+  FileSpreadsheet,
+  Search,
+  Lock,
+  Upload,
+} from 'lucide-react';
 import {
   BukuTunaiEntry,
   PaymentMethod,
@@ -30,12 +40,52 @@ import {
   selectCls,
 } from '../ui/Primitives';
 
+function parseCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function parseFlexibleDate(raw: string, fallbackYear: number): string {
+  const clean = raw.trim();
+  if (!clean) return `${fallbackYear}-01-01`;
+  // DD/MM/YYYY or D/M/YYYY
+  const dmy = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(clean);
+  if (dmy) {
+    const dd = dmy[1].padStart(2, '0');
+    const mm = dmy[2].padStart(2, '0');
+    return `${dmy[3]}-${mm}-${dd}`;
+  }
+  // Already ISO YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
+  return todayISO();
+}
+
 export function BukuTunaiPage({
   db,
   user,
   fiscalYear,
   logoDataUrl,
   onSave,
+  onImportEntries,
   onDelete,
   onToast,
 }: {
@@ -44,6 +94,7 @@ export function BukuTunaiPage({
   fiscalYear: number;
   logoDataUrl: string | null;
   onSave: (entry: BukuTunaiEntry, isNew: boolean) => void;
+  onImportEntries: (entries: BukuTunaiEntry[]) => void;
   onDelete: (id: string) => void;
   onToast: (type: 'success' | 'error' | 'info', text: string) => void;
 }) {
@@ -73,7 +124,7 @@ export function BukuTunaiPage({
     [db.peruntukan, fiscalYear]
   );
 
-  // Calculate running balance chronologically before display filtering
+  // Calculate running balance chronologically: BAKI = Baki Sebelum + DEBIT - KREDIT
   const entriesWithBalance = useMemo(() => {
     const sorted = db.bukuTunai
       .filter((e) => e.tahun === fiscalYear)
@@ -81,7 +132,7 @@ export function BukuTunaiPage({
 
     let running = 0;
     return sorted.map((e) => {
-      running += e.terimaan - e.bayaran;
+      running = Number((running + e.terimaan - e.bayaran).toFixed(2));
       return { ...e, bakiTerkumpul: running };
     });
   }, [db.bukuTunai, fiscalYear]);
@@ -104,8 +155,8 @@ export function BukuTunaiPage({
     });
   }, [entriesWithBalance, search, dateFrom, dateTo, jenisFilter]);
 
-  const totalTerimaan = filtered.reduce((s, e) => s + e.terimaan, 0);
-  const totalBayaran = filtered.reduce((s, e) => s + e.bayaran, 0);
+  const totalDebit = filtered.reduce((s, e) => s + e.terimaan, 0);
+  const totalKredit = filtered.reduce((s, e) => s + e.bayaran, 0);
   const bakiAkhir = entriesWithBalance.length
     ? entriesWithBalance[entriesWithBalance.length - 1].bakiTerkumpul
     : 0;
@@ -143,13 +194,13 @@ export function BukuTunaiPage({
   const handleSubmit = (ev: React.FormEvent) => {
     ev.preventDefault();
     const amount = Number(jumlah);
-    if (!noRujukan.trim() || !butiran.trim() || !Number.isFinite(amount) || amount <= 0) {
-      onToast('error', 'Sila lengkapkan No. Rujukan, Butiran dan Jumlah yang sah.');
+    if (!butiran.trim() || !Number.isFinite(amount) || amount <= 0) {
+      onToast('error', 'Sila lengkapkan Perkara dan Jumlah (Debit/Kredit) yang sah.');
       return;
     }
     const now = new Date().toISOString();
     const record: BukuTunaiEntry = {
-      id: editing ? editing.id : genId('bt'),
+      id: editing ? editing.id : genId('nm'),
       tahun: fiscalYear,
       tarikh,
       noRujukan: noRujukan.trim(),
@@ -174,23 +225,99 @@ export function BukuTunaiPage({
     setModalOpen(false);
   };
 
+  const handleImportCSV = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const lines = text
+        .replace(/^\uFEFF/, '')
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) {
+        onToast('error', 'Fail CSV kosong atau tiada baris rekod.');
+        e.target.value = '';
+        return;
+      }
+
+      const headers = parseCsvLine(lines[0]).map((h) => h.toUpperCase());
+      const findIdx = (keys: string[]) => headers.findIndex((h) => keys.some((k) => h.includes(k)));
+      const idxTarikh = findIdx(['TARIKH']);
+      const idxPerkara = findIdx(['PERKARA', 'BUTIRAN']);
+      const idxNoSiri = findIdx(['NO SIRI', 'NO. SIRI', 'NOTA MINTA', 'RUJUKAN']);
+      const idxDebit = findIdx(['DEBIT', 'TERIMAAN']);
+      const idxKredit = findIdx(['KREDIT', 'KREDTI', 'BAYARAN']);
+
+      const imported: BukuTunaiEntry[] = [];
+      let lastDate = `${fiscalYear}-01-01`;
+      const baseTime = Date.now();
+
+      for (let i = 1; i < lines.length; i++) {
+        const cols = parseCsvLine(lines[i]);
+        const rawDebit = idxDebit >= 0 ? cols[idxDebit] || '' : '';
+        const rawKredit = idxKredit >= 0 ? cols[idxKredit] || '' : '';
+        const debitVal = Number(rawDebit.replace(/[^0-9.\-]/g, '')) || 0;
+        const kreditVal = Number(rawKredit.replace(/[^0-9.\-]/g, '')) || 0;
+        const rawPerkara = idxPerkara >= 0 ? (cols[idxPerkara] || '').trim() : '';
+        const rawNoSiri = idxNoSiri >= 0 ? (cols[idxNoSiri] || '').trim() : '';
+
+        // Skip empty template rows with no amount and no perkara
+        if (debitVal <= 0 && kreditVal <= 0 && !rawPerkara) continue;
+
+        const rawTarikh = idxTarikh >= 0 ? (cols[idxTarikh] || '').trim() : '';
+        const parsedDate = rawTarikh ? parseFlexibleDate(rawTarikh, fiscalYear) : lastDate;
+        lastDate = parsedDate;
+
+        const parsedYear = Number(parsedDate.slice(0, 4)) || fiscalYear;
+        const isDebit = debitVal > 0 && kreditVal <= 0;
+        const ts = new Date(baseTime + i).toISOString();
+
+        imported.push({
+          id: genId('nm'),
+          tahun: parsedYear,
+          tarikh: parsedDate,
+          noRujukan: rawNoSiri,
+          butiran: rawPerkara || (isDebit ? 'DEBIT / TERIMAAN' : 'PERBELANJAAN NOTA MINTA'),
+          kodAkaun: KOD_AKAUN_LIST[0].kod,
+          jenis: isDebit ? TransactionType.TERIMAAN : TransactionType.BAYARAN,
+          terimaan: debitVal > 0 ? debitVal : 0,
+          bayaran: kreditVal > 0 ? kreditVal : 0,
+          unitType: UnitType.PENTADBIRAN,
+          sumberJenis: 'MANUAL',
+          kaedahPembayaran: PaymentMethod.EFT,
+          locked: false,
+          createdBy: user.name,
+          createdAt: ts,
+          updatedAt: ts,
+        });
+      }
+
+      if (imported.length === 0) {
+        onToast('error', 'Tiada baris data sah ditemui dalam fail CSV tersebut.');
+      } else {
+        onImportEntries(imported);
+      }
+    } catch {
+      onToast('error', 'Gagal membaca fail CSV. Pastikan format fail betul.');
+    }
+    e.target.value = '';
+  };
+
   const handleExportExcel = () => {
     exportToExcel(
-      `Buku Tunai ${fiscalYear}`,
+      `Nota Minta ${fiscalYear}`,
       filtered.map((e) => ({
-        Tarikh: formatTarikhRingkas(e.tarikh),
-        'No. Rujukan': e.noRujukan,
-        Butiran: e.butiran,
-        'Kod Akaun': e.kodAkaun,
-        Jenis: e.jenis === TransactionType.TERIMAAN ? 'Terimaan' : 'Bayaran',
-        'Unit / Panitia': getUnitLabel(e.unitType, e.panitiaId),
-        'Terimaan (RM)': e.terimaan,
-        'Bayaran (RM)': e.bayaran,
-        'Baki Terkumpul (RM)': e.bakiTerkumpul,
+        TARIKH: formatTarikhRingkas(e.tarikh),
+        PERKARA: e.butiran,
+        'NO SIRI NOTA MINTA': e.noRujukan || '',
+        'DEBIT (RM)': e.terimaan > 0 ? e.terimaan : '',
+        'KREDIT (RM)': e.bayaran > 0 ? e.bayaran : '',
+        'BAKI (RM)': e.bakiTerkumpul,
       })),
-      `Buku_Tunai_SK_Bahang_${fiscalYear}`
+      `Nota_Minta_SK_Bahang_${fiscalYear}`
     );
-    onToast('success', 'Fail Excel Buku Tunai berjaya dieksport.');
+    onToast('success', 'Fail Excel Nota Minta berjaya dieksport.');
   };
 
   const handleExportPDF = () => {
@@ -200,7 +327,7 @@ export function BukuTunaiPage({
       `Tahun Kewangan ${fiscalYear}${dateFrom || dateTo ? ` · Tempoh: ${dateFrom || 'Awal'} hingga ${dateTo || 'Terkini'}` : ''}`,
       logoDataUrl
     );
-    onToast('success', 'Fail PDF Buku Tunai berjaya dimuat turun.');
+    onToast('success', 'Fail PDF Nota Minta berjaya dimuat turun.');
   };
 
   return (
@@ -209,16 +336,23 @@ export function BukuTunaiPage({
         <OfficialPrintHeader
           profile={db.schoolProfile}
           logoDataUrl={logoDataUrl}
-          documentTitle="Buku Tunai Digital"
+          documentTitle="Nota Minta — Rekod Perbelanjaan"
           referenceText={`Tahun Kewangan ${fiscalYear}`}
         />
       </div>
 
       <PageHeader
-        title="Buku Tunai Digital"
-        description={`Rekod terimaan, bayaran dan baki terkumpul automatik bagi tahun kewangan ${fiscalYear}.`}
+        title="Nota Minta"
+        description={`Rekod perbelanjaan dan aliran baki mengikut format rasmi Nota Minta (Tarikh, Perkara, No. Siri Nota Minta, Debit, Kredit & Baki) bagi tahun ${fiscalYear}.`}
         actions={
           <>
+            {canManage && (
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md border border-[#CBD1DC] bg-white text-[#1D2433] hover:bg-[#F1F3F6] whitespace-nowrap shrink-0 cursor-pointer no-print">
+                <Upload className="w-3.5 h-3.5 text-[#7A1426]" />
+                Import CSV
+                <input type="file" accept=".csv,text/csv" onChange={handleImportCSV} className="hidden" />
+              </label>
+            )}
             <Button variant="secondary" size="sm" onClick={() => window.print()}>
               <Printer className="w-3.5 h-3.5" />
               Cetak
@@ -234,7 +368,7 @@ export function BukuTunaiPage({
             {canManage && (
               <Button size="sm" onClick={openAdd}>
                 <Plus className="w-3.5 h-3.5" />
-                Tambah Transaksi
+                Tambah Rekod
               </Button>
             )}
           </>
@@ -243,15 +377,15 @@ export function BukuTunaiPage({
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Panel className="p-4">
-          <div className="text-xs text-[#525B6E]">Jumlah Terimaan (Tapisan)</div>
-          <div className="mt-1 text-xl font-bold num text-[#15803D]">{formatRM(totalTerimaan)}</div>
+          <div className="text-xs text-[#525B6E]">Jumlah Debit (Tapisan)</div>
+          <div className="mt-1 text-xl font-bold num text-[#15803D]">{formatRM(totalDebit)}</div>
         </Panel>
         <Panel className="p-4">
-          <div className="text-xs text-[#525B6E]">Jumlah Bayaran (Tapisan)</div>
-          <div className="mt-1 text-xl font-bold num text-[#B91C1C]">{formatRM(totalBayaran)}</div>
+          <div className="text-xs text-[#525B6E]">Jumlah Kredit (Tapisan)</div>
+          <div className="mt-1 text-xl font-bold num text-[#B91C1C]">{formatRM(totalKredit)}</div>
         </Panel>
         <Panel className="p-4">
-          <div className="text-xs text-[#525B6E]">Baki Terkumpul Semasa</div>
+          <div className="text-xs text-[#525B6E]">Baki Semasa</div>
           <div className={`mt-1 text-xl font-bold num ${bakiAkhir < 0 ? 'text-[#B91C1C]' : 'text-[#7A1426]'}`}>
             {formatRM(bakiAkhir)}
           </div>
@@ -267,7 +401,7 @@ export function BukuTunaiPage({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari no. rujukan, butiran atau kod akaun..."
+              placeholder="Cari perkara, no. siri nota minta atau kod akaun..."
               className={`${inputCls} pl-9`}
             />
           </div>
@@ -277,9 +411,9 @@ export function BukuTunaiPage({
               onChange={(e) => setJenisFilter(e.target.value as 'ALL' | TransactionType)}
               className={selectCls}
             >
-              <option value="ALL">Semua Jenis</option>
-              <option value={TransactionType.TERIMAAN}>Terimaan</option>
-              <option value={TransactionType.BAYARAN}>Bayaran</option>
+              <option value="ALL">Semua Rekod</option>
+              <option value={TransactionType.TERIMAAN}>Debit sahaja</option>
+              <option value={TransactionType.BAYARAN}>Kredit sahaja</option>
             </select>
           </div>
           <div className="md:col-span-3">
@@ -304,23 +438,22 @@ export function BukuTunaiPage({
 
         {filtered.length === 0 ? (
           <EmptyState
-            title="Tiada transaksi Buku Tunai"
-            description="Transaksi akan direkodkan secara automatik apabila baucar diluluskan atau resit dikeluarkan, atau boleh ditambah secara manual."
-            action={canManage ? <Button onClick={openAdd}>Tambah Transaksi Pertama</Button> : undefined}
+            title="Tiada rekod Nota Minta"
+            description="Tambah rekod baharu seperti Baki Bawa Ke Bawah / perbelanjaan Nota Minta, atau gunakan butang Import CSV untuk memuat masuk fail Rekod Perbelanjaan sedia ada."
+            action={canManage ? <Button onClick={openAdd}>Tambah Rekod Pertama</Button> : undefined}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-[#F9FAFB] border-b border-[#E2E5EB] text-left text-xs font-semibold text-[#525B6E]">
-                  <th className="px-4 py-3">Tarikh</th>
-                  <th className="px-4 py-3">No. Rujukan</th>
-                  <th className="px-4 py-3">Butiran Transaksi</th>
-                  <th className="px-4 py-3">Kod Akaun</th>
-                  <th className="px-4 py-3 text-right">Terimaan</th>
-                  <th className="px-4 py-3 text-right">Bayaran</th>
-                  <th className="px-4 py-3 text-right">Baki Terkumpul</th>
-                  {canManage && <th className="px-4 py-3 text-right no-print">Tindakan</th>}
+                  <th className="px-4 py-3 whitespace-nowrap">TARIKH</th>
+                  <th className="px-4 py-3">PERKARA</th>
+                  <th className="px-4 py-3 whitespace-nowrap">NO. SIRI NOTA MINTA</th>
+                  <th className="px-4 py-3 text-right whitespace-nowrap">DEBIT (RM)</th>
+                  <th className="px-4 py-3 text-right whitespace-nowrap">KREDIT (RM)</th>
+                  <th className="px-4 py-3 text-right whitespace-nowrap">BAKI (RM)</th>
+                  {canManage && <th className="px-4 py-3 text-right no-print">TINDAKAN</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F3F6]">
@@ -331,23 +464,20 @@ export function BukuTunaiPage({
                       <td className="px-4 py-3 num text-xs text-[#525B6E] whitespace-nowrap">
                         {formatTarikhRingkas(e.tarikh)}
                       </td>
-                      <td className="px-4 py-3 num text-xs font-semibold text-[#7A1426] whitespace-nowrap">
-                        {e.noRujukan}
-                        {e.locked && (
-                          <Lock className="inline w-3 h-3 ml-1 text-[#6E778A]" aria-label="Rekod terkunci (diluluskan)" />
-                        )}
-                      </td>
                       <td className="px-4 py-3">
                         <div className="text-xs text-[#1D2433] font-medium">
                           {e.butiran}
                           {e.isDemo && <span className="ml-2 text-[10px] text-[#6E778A]">· Data Demo</span>}
                         </div>
                         <div className="text-[11px] text-[#6E778A]">
-                          {getUnitLabel(e.unitType, e.panitiaId)}
+                          <span className="num">{e.kodAkaun}</span> · {getUnitLabel(e.unitType, e.panitiaId)}
                         </div>
                       </td>
-                      <td className="px-4 py-3 num text-xs text-[#525B6E] whitespace-nowrap">
-                        {e.kodAkaun}
+                      <td className="px-4 py-3 num text-xs font-semibold text-[#7A1426] whitespace-nowrap">
+                        {e.noRujukan || '-'}
+                        {e.locked && (
+                          <Lock className="inline w-3 h-3 ml-1 text-[#6E778A]" aria-label="Rekod terkunci (diluluskan)" />
+                        )}
                       </td>
                       <td className="px-4 py-3 num text-xs text-right font-medium text-[#15803D] whitespace-nowrap">
                         {e.terimaan > 0 ? formatRM(e.terimaan) : '-'}
@@ -366,17 +496,17 @@ export function BukuTunaiPage({
                                 type="button"
                                 onClick={() => openEdit(e)}
                                 className="p-1.5 text-[#525B6E] hover:text-[#1D2433] hover:bg-[#F1F3F6] rounded cursor-pointer"
-                                aria-label="Edit transaksi"
+                                aria-label="Edit rekod"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (confirm(`Padam transaksi ${e.noRujukan}?`)) onDelete(e.id);
+                                  if (confirm(`Padam rekod "${e.butiran}"?`)) onDelete(e.id);
                                 }}
                                 className="p-1.5 text-[#525B6E] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded cursor-pointer"
-                                aria-label="Padam transaksi"
+                                aria-label="Padam rekod"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -390,6 +520,23 @@ export function BukuTunaiPage({
                   );
                 })}
               </tbody>
+              <tfoot className="bg-[#F9FAFB] border-t border-[#E2E5EB] font-bold text-xs">
+                <tr>
+                  <td colSpan={3} className="px-4 py-3 text-right text-[#1D2433]">
+                    JUMLAH KESELURUHAN
+                  </td>
+                  <td className="px-4 py-3 text-right num text-[#15803D]">
+                    {formatRM(totalDebit)}
+                  </td>
+                  <td className="px-4 py-3 text-right num text-[#B91C1C]">
+                    {formatRM(totalKredit)}
+                  </td>
+                  <td className={`px-4 py-3 text-right num ${bakiAkhir < 0 ? 'text-[#B91C1C]' : 'text-[#7A1426]'}`}>
+                    {formatRM(bakiAkhir)}
+                  </td>
+                  {canManage && <td className="no-print" />}
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}
@@ -398,40 +545,40 @@ export function BukuTunaiPage({
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? 'Edit Transaksi Buku Tunai' : 'Tambah Transaksi Buku Tunai'}
-        subtitle={`Tahun Kewangan ${fiscalYear}`}
+        title={editing ? 'Edit Rekod Nota Minta' : 'Tambah Rekod Nota Minta'}
+        subtitle={`Tahun Kewangan ${fiscalYear} · Baki dikira secara automatik (Baki + Debit - Kredit)`}
         footer={
           <>
             <Button variant="secondary" onClick={() => setModalOpen(false)}>Batal</Button>
-            <Button type="submit" form="form-buku-tunai">Simpan Transaksi</Button>
+            <Button type="submit" form="form-nota-minta">Simpan Rekod</Button>
           </>
         }
       >
-        <form id="form-buku-tunai" onSubmit={handleSubmit} className="space-y-4">
+        <form id="form-nota-minta" onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Tarikh Transaksi" required>
+            <Field label="Tarikh" required>
               <input type="date" value={tarikh} onChange={(e) => setTarikh(e.target.value)} className={inputCls} />
             </Field>
-            <Field label="Nombor Rujukan" required>
+            <Field label="No. Siri Nota Minta" hint="Boleh dikosongkan untuk Baki Bawa Ke Bawah.">
               <input
                 type="text"
                 value={noRujukan}
                 onChange={(e) => setNoRujukan(e.target.value)}
-                placeholder="cth. MAN/2026/001"
+                placeholder="cth. NM/2026/001"
                 className={`${inputCls} num`}
               />
             </Field>
-            <Field label="Jenis Transaksi" required>
+            <Field label="Jenis Catatan" required>
               <select
                 value={jenis}
                 onChange={(e) => setJenis(e.target.value as TransactionType)}
                 className={selectCls}
               >
-                <option value={TransactionType.TERIMAAN}>Terimaan (+)</option>
-                <option value={TransactionType.BAYARAN}>Bayaran (-)</option>
+                <option value={TransactionType.TERIMAAN}>Debit (Terimaan / Baki Bawa +)</option>
+                <option value={TransactionType.BAYARAN}>Kredit (Bayaran / Perbelanjaan -)</option>
               </select>
             </Field>
-            <Field label="Jumlah (RM)" required>
+            <Field label={jenis === TransactionType.TERIMAAN ? 'Jumlah Debit (RM)' : 'Jumlah Kredit (RM)'} required>
               <input
                 type="number"
                 step="0.01"
@@ -487,14 +634,29 @@ export function BukuTunaiPage({
             </Field>
           )}
 
-          <Field label="Butiran Transaksi" required>
-            <textarea
-              rows={2}
-              value={butiran}
-              onChange={(e) => setButiran(e.target.value)}
-              placeholder="Nyatakan penerangan jelas transaksi kewangan..."
-              className={inputCls}
-            />
+          <Field label="Perkara" required>
+            <div className="space-y-2">
+              <textarea
+                rows={2}
+                value={butiran}
+                onChange={(e) => setButiran(e.target.value)}
+                placeholder="cth. BAKI BAWA KE BAWAH atau butiran pembelian Nota Minta..."
+                className={inputCls}
+              />
+              {!editing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setButiran('BAKI BAWA KE BAWAH');
+                    setJenis(TransactionType.TERIMAAN);
+                    setNoRujukan('');
+                  }}
+                  className="text-[11px] font-semibold text-[#7A1426] hover:underline cursor-pointer"
+                >
+                  Isi pantas: BAKI BAWA KE BAWAH (Debit)
+                </button>
+              )}
+            </div>
           </Field>
         </form>
       </Modal>

@@ -811,7 +811,7 @@ export function buildDemoRecords(year: number, actor: UserAccount): Pick<
       id: `demo-chk-${year}-1`,
       tahun: year,
       perkara: 'Penyata Penyesuaian Bank bulan Januari–Mac lengkap dan ditandatangani',
-      kategori: 'Buku Tunai & Bank',
+      kategori: 'Nota Minta & Bank',
       status: 'LENGKAP',
       pegawai: 'Pembantu Tadbir Kewangan',
       tarikhSemakan: `${year}-04-10`,

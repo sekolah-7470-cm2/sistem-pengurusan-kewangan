@@ -62,7 +62,7 @@ export function GlobalSearchModal({
         .forEach((b) => {
           items.push({
             id: `bt-${b.id}`,
-            kategori: 'Buku Tunai',
+            kategori: 'Nota Minta',
             tajuk: `${b.noRujukan} — ${b.butiran}`,
             meta: `${formatRM(b.terimaan > 0 ? b.terimaan : b.bayaran)} · ${formatTarikhRingkas(b.tarikh)}`,
             route: 'buku-tunai',

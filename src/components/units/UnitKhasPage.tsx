@@ -342,7 +342,7 @@ export function UnitKhasPage({
           {unitTx.length === 0 ? (
             <EmptyState
               title="Tiada transaksi unit"
-              description={`Transaksi Buku Tunai yang dipautkan kepada ${currentUnit.nama} akan dipaparkan di sini.`}
+              description={`Rekod Nota Minta yang dipautkan kepada ${currentUnit.nama} akan dipaparkan di sini.`}
             />
           ) : (
             <div className="divide-y divide-[#F1F3F6]">

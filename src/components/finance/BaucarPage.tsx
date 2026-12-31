@@ -652,7 +652,7 @@ export function BaucarPage({
                         setViewing(null);
                       }}
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Luluskan & Rekod Buku Tunai
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Luluskan & Rekod Nota Minta
                     </Button>
                     <Button
                       variant="danger"

@@ -126,7 +126,7 @@ export function ResitPage({
     <div className="space-y-6">
       <PageHeader
         title="Resit Terimaan Rasmi"
-        description={`Pengeluaran resit terimaan rasmi dengan nombor automatik dan catatan terus ke Buku Tunai (${fiscalYear}).`}
+        description={`Pengeluaran resit terimaan rasmi dengan nombor automatik dan catatan terus ke Nota Minta (${fiscalYear}).`}
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={handleExcel}>
@@ -155,7 +155,7 @@ export function ResitPage({
         {rows.length === 0 ? (
           <EmptyState
             title="Belum ada resit terimaan"
-            description="Setiap resit yang dikeluarkan akan dijana nombor rasmi automatik dan direkod terus dalam Buku Tunai."
+            description="Setiap resit yang dikeluarkan akan dijana nombor rasmi automatik dan direkod terus dalam Nota Minta."
             action={canCreate ? <Button onClick={() => setFormOpen(true)}>Keluarkan Resit Pertama</Button> : undefined}
           />
         ) : (
@@ -223,7 +223,7 @@ export function ResitPage({
         open={formOpen}
         onClose={() => setFormOpen(false)}
         title="Keluarkan Resit Terimaan Rasmi"
-        subtitle="Transaksi akan direkodkan secara automatik ke Buku Tunai."
+        subtitle="Transaksi akan direkodkan secara automatik ke Nota Minta."
         footer={
           <>
             <Button variant="secondary" onClick={() => setFormOpen(false)}>Batal</Button>

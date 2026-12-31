@@ -37,7 +37,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { route: 'dashboard', label: 'Dashboard Utama', section: 'Utama', icon: LayoutDashboard },
   { route: 'peruntukan', label: 'Maklumat Peruntukan', section: 'Pengurusan Kewangan', icon: Wallet },
-  { route: 'buku-tunai', label: 'Buku Tunai', section: 'Pengurusan Kewangan', icon: BookOpenCheck },
+  { route: 'buku-tunai', label: 'Nota Minta', section: 'Pengurusan Kewangan', icon: BookOpenCheck },
   { route: 'baucar', label: 'Baucar Bayaran', section: 'Pengurusan Kewangan', icon: FileSignature },
   { route: 'resit', label: 'Resit Terimaan', section: 'Pengurusan Kewangan', icon: ReceiptText },
   { route: 'laporan', label: 'Laporan Kewangan', section: 'Pengurusan Kewangan', icon: BarChart3 },

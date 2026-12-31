@@ -298,7 +298,7 @@ export function PenggunaTetapanPage({
           <Panel className="lg:col-span-5 p-6 space-y-4">
             <h2 className="text-sm font-bold text-[#1D2433]">Logo Rasmi SK Bahang</h2>
             <p className="text-xs text-[#525B6E] leading-relaxed">
-              Muat naik fail logo rasmi Sekolah Kebangsaan Bahang (PNG/JPG/SVG). Logo asal akan dipaparkan tanpa sebarang pengubahsuaian bentuk pada halaman log masuk, header, sidebar dan semua cetakan rasmi (Baucar, Resit, Buku Tunai & Laporan).
+              Muat naik fail logo rasmi Sekolah Kebangsaan Bahang (PNG/JPG/SVG). Logo asal akan dipaparkan tanpa sebarang pengubahsuaian bentuk pada halaman log masuk, header, sidebar dan semua cetakan rasmi (Baucar, Resit, Nota Minta & Laporan).
             </p>
             <div className="flex items-center gap-5 pt-2">
               <SchoolLogo logoDataUrl={logoDataUrl} size="xl" variant="light" className="border border-[#E2E5EB]" />

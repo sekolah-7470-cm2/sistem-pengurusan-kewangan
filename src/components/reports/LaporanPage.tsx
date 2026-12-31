@@ -24,7 +24,7 @@ type ReportType =
   | 'panitia-unit';
 
 const REPORT_LIST: Array<{ id: ReportType; label: string }> = [
-  { id: 'buku-tunai', label: 'Laporan Buku Tunai' },
+  { id: 'buku-tunai', label: 'Laporan Nota Minta' },
   { id: 'terimaan', label: 'Laporan Terimaan' },
   { id: 'bayaran', label: 'Laporan Bayaran' },
   { id: 'bulanan', label: 'Perbelanjaan Bulanan' },
@@ -80,12 +80,11 @@ export function LaporanPage({
       let run = 0;
       const rows = yearTx
         .map((t) => {
-          run += t.terimaan - t.bayaran;
+          run = Number((run + t.terimaan - t.bayaran).toFixed(2));
           return [
             formatTarikhRingkas(t.tarikh),
-            t.noRujukan,
             t.butiran,
-            t.kodAkaun,
+            t.noRujukan || '-',
             t.terimaan > 0 ? formatRM(t.terimaan) : '-',
             t.bayaran > 0 ? formatRM(t.bayaran) : '-',
             formatRM(run),
@@ -93,10 +92,10 @@ export function LaporanPage({
         })
         .filter(filterRow);
       return {
-        title: 'Laporan Buku Tunai',
-        headers: ['Tarikh', 'No. Rujukan', 'Butiran', 'Kod Akaun', 'Terimaan', 'Bayaran', 'Baki'],
+        title: 'Laporan Nota Minta',
+        headers: ['TARIKH', 'PERKARA', 'NO. SIRI NOTA MINTA', 'DEBIT (RM)', 'KREDIT (RM)', 'BAKI (RM)'],
         rows,
-        numericCols: [4, 5, 6],
+        numericCols: [3, 4, 5],
       };
     }
 

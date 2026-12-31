@@ -54,7 +54,7 @@ export function AuditPage({
 
   // Checklist form
   const [perkara, setPerkara] = useState('');
-  const [kategori, setKategori] = useState('Buku Tunai & Bank');
+  const [kategori, setKategori] = useState('Nota Minta & Bank');
   const [chkStatus, setChkStatus] = useState<SenaraiSemakAudit['status']>('BELUM_DISEMAK');
   const [chkCatatan, setChkCatatan] = useState('');
 
@@ -394,7 +394,7 @@ export function AuditPage({
         <form id="form-chk" onSubmit={submitChecklist} className="space-y-4">
           <Field label="Kategori" required>
             <select value={kategori} onChange={(e) => setKategori(e.target.value)} className={selectCls}>
-              <option>Buku Tunai & Bank</option>
+              <option>Nota Minta & Bank</option>
               <option>Baucar Bayaran</option>
               <option>Resit Terimaan</option>
               <option>Perolehan</option>
