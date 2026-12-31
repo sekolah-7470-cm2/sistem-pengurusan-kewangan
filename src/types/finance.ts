@@ -323,12 +323,58 @@ export interface NotifikasiItem {
   targetRoles?: UserRole[];
 }
 
+export interface NotaMintaItem {
+  id: string;
+  perihalBarang: string;
+  kuantiti: number;
+  unit?: string;
+  hargaUnit: number;
+  anggaranHarga: number;
+  tarikhDiperlukan?: string;
+  catatanPengurus?: string;
+}
+
+export interface NotaMintaRecord {
+  id: string;
+  tahun: number;
+  namaSyarikatDipilih: string;
+  rujukanKami: string;
+  tarikh: string;
+  noPesanan?: string;
+  tarikhPesanan?: string;
+  kepada: string;
+  daripada: string;
+  tajukTahun: string;
+  items: NotaMintaItem[];
+  jumlahKeseluruhan: number;
+  peruntukanId?: string;
+  peruntukanDikenakan: string;
+  bakiTerkini: number;
+  bakiSelepas: number;
+  status: 'DRAF' | 'DIHANTAR' | 'DILULUSKAN' | 'TIDAK_DILULUSKAN';
+  namaPemohon: string;
+  jawatanPemohon: string;
+  tarikhPemohon: string;
+  namaPelulus: string;
+  jawatanPelulus: string;
+  tarikhPelulus?: string;
+  unitType: UnitType;
+  panitiaId?: string;
+  kodAkaun: string;
+  postedToLedger?: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  isDemo?: boolean;
+}
+
 export interface PortalDatabase {
   version: number;
   schoolProfile: SchoolProfile;
   users: UserAccount[];
   peruntukan: Peruntukan[];
   bukuTunai: BukuTunaiEntry[];
+  notaMinta?: NotaMintaRecord[];
   baucar: BaucarBayaran[];
   resit: ResitTerimaan[];
   permohonan: PermohonanPerbelanjaan[];

@@ -4,7 +4,9 @@ import {
   BukuTunaiEntry,
   DokumenKewangan,
   KalendarEvent,
+  NotaMintaRecord,
   PageRoute,
+  PaymentMethod,
   PermohonanPerbelanjaan,
   PermohonanStatus,
   Peruntukan,
@@ -40,7 +42,7 @@ import { AppShell } from './components/layout/AppShell';
 import { GlobalSearchModal } from './components/modals/GlobalSearchModal';
 import { DashboardPage } from './components/dashboard/DashboardPage';
 import { PeruntukanPage } from './components/finance/PeruntukanPage';
-import { BukuTunaiPage } from './components/finance/BukuTunaiPage';
+import { NotaMintaPage } from './components/finance/NotaMintaPage';
 import { BaucarPage } from './components/finance/BaucarPage';
 import { ResitPage } from './components/finance/ResitPage';
 import { LaporanPage } from './components/reports/LaporanPage';
@@ -355,13 +357,108 @@ export default function App() {
         )}
 
         {route === 'buku-tunai' && (
-          <BukuTunaiPage
+          <NotaMintaPage
             db={db}
             user={currentUser}
             fiscalYear={fiscalYear}
             logoDataUrl={logoDataUrl}
             onToast={toast}
-            onSave={(entry: BukuTunaiEntry, isNew: boolean) => {
+            onSaveNotaMinta={(rec: NotaMintaRecord, isNew: boolean) => {
+              updateDb((prev) => {
+                const list = prev.notaMinta || [];
+                return {
+                  ...prev,
+                  notaMinta: isNew ? [rec, ...list] : list.map((x) => (x.id === rec.id ? rec : x)),
+                  auditTrail: [
+                    makeAuditLog(
+                      currentUser,
+                      isNew ? 'TAMBAH_NOTA_MINTA' : 'KEMASKINI_NOTA_MINTA',
+                      'Nota Minta',
+                      `${rec.rujukanKami} (${rec.status}) — RM ${rec.jumlahKeseluruhan.toFixed(2)}`,
+                      rec.id
+                    ),
+                    ...prev.auditTrail,
+                  ].slice(0, 500),
+                };
+              });
+              toast('success', `Nota Minta ${rec.rujukanKami} disimpan.`);
+            }}
+            onApproveNotaMinta={(id: string, approve: boolean) => {
+              const target = (db.notaMinta || []).find((x) => x.id === id);
+              if (!target) return;
+              const now = new Date().toISOString();
+              const today = todayISO();
+              updateDb((prev) => {
+                const nextStatus = approve ? 'DILULUSKAN' as const : 'TIDAK_DILULUSKAN' as const;
+                const updated: NotaMintaRecord = {
+                  ...target,
+                  status: nextStatus,
+                  tarikhPelulus: today,
+                  postedToLedger: approve ? true : target.postedToLedger,
+                  updatedAt: now,
+                };
+                const addLedger = approve && !target.postedToLedger
+                  ? [
+                      ...prev.bukuTunai,
+                      {
+                        id: genId('nm'),
+                        tahun: target.tahun,
+                        tarikh: today,
+                        noRujukan: target.rujukanKami,
+                        butiran: `Nota Minta — ${target.namaSyarikatDipilih || target.peruntukanDikenakan}`,
+                        kodAkaun: target.kodAkaun,
+                        jenis: TransactionType.BAYARAN,
+                        terimaan: 0,
+                        bayaran: target.jumlahKeseluruhan,
+                        peruntukanId: target.peruntukanId,
+                        unitType: target.unitType,
+                        panitiaId: target.panitiaId,
+                        sumberId: target.id,
+                        sumberJenis: 'MANUAL' as const,
+                        kaedahPembayaran: PaymentMethod.EFT,
+                        locked: true,
+                        createdBy: currentUser.name,
+                        createdAt: now,
+                        updatedAt: now,
+                      },
+                    ]
+                  : prev.bukuTunai;
+                return {
+                  ...prev,
+                  notaMinta: (prev.notaMinta || []).map((x) => (x.id === id ? updated : x)),
+                  bukuTunai: addLedger,
+                  auditTrail: [
+                    makeAuditLog(
+                      currentUser,
+                      approve ? 'LULUS_NOTA_MINTA' : 'TOLAK_NOTA_MINTA',
+                      'Nota Minta',
+                      `${target.rujukanKami} — RM ${target.jumlahKeseluruhan.toFixed(2)}`,
+                      target.id
+                    ),
+                    ...prev.auditTrail,
+                  ].slice(0, 500),
+                };
+              });
+              toast(
+                approve ? 'success' : 'info',
+                approve
+                  ? `Nota Minta ${target.rujukanKami} diluluskan dan direkodkan ke Lejar.`
+                  : `Nota Minta ${target.rujukanKami} ditandakan Tidak Diluluskan.`
+              );
+            }}
+            onDeleteNotaMinta={(id: string) => {
+              const target = (db.notaMinta || []).find((x) => x.id === id);
+              updateDb((prev) => ({
+                ...prev,
+                notaMinta: (prev.notaMinta || []).filter((x) => x.id !== id),
+                auditTrail: [
+                  makeAuditLog(currentUser, 'PADAM_NOTA_MINTA', 'Nota Minta', `Memadam ${target?.rujukanKami || id}`, id),
+                  ...prev.auditTrail,
+                ].slice(0, 500),
+              }));
+              toast('info', 'Borang Nota Minta dipadam.');
+            }}
+            onSaveLedger={(entry: BukuTunaiEntry, isNew: boolean) => {
               updateDb((prev) => ({
                 ...prev,
                 bukuTunai: isNew
@@ -378,9 +475,9 @@ export default function App() {
                   ...prev.auditTrail,
                 ].slice(0, 500),
               }));
-              toast('success', `Rekod Nota Minta berjaya disimpan.`);
+              toast('success', `Rekod lejar Nota Minta berjaya disimpan.`);
             }}
-            onImportEntries={(entries: BukuTunaiEntry[]) => {
+            onImportLedger={(entries: BukuTunaiEntry[]) => {
               updateDb((prev) => ({
                 ...prev,
                 bukuTunai: [...prev.bukuTunai, ...entries],
@@ -396,7 +493,7 @@ export default function App() {
               }));
               toast('success', `${entries.length} rekod Nota Minta berjaya diimport daripada CSV.`);
             }}
-            onDelete={(id: string) => {
+            onDeleteLedger={(id: string) => {
               const target = db.bukuTunai.find((x) => x.id === id);
               updateDb((prev) => ({
                 ...prev,
@@ -406,7 +503,7 @@ export default function App() {
                   ...prev.auditTrail,
                 ].slice(0, 500),
               }));
-              toast('info', 'Rekod Nota Minta dipadam.');
+              toast('info', 'Rekod lejar Nota Minta dipadam.');
             }}
           />
         )}

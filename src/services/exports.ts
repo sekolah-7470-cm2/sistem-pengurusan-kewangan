@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import {
   BaucarBayaran,
   BukuTunaiEntry,
+  NotaMintaRecord,
   ResitTerimaan,
   SchoolProfile,
 } from '../types/finance';
@@ -284,4 +285,273 @@ export function exportToExcel(
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
   XLSX.writeFile(wb, `${filename}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
+export function hasLampiranPesananSekolah(rec: Pick<NotaMintaRecord, 'items'>): boolean {
+  return rec.items.filter((i) => i.perihalBarang.trim() !== '').length > 5;
+}
+
+export function getPembekalShortName(namaSyarikatDipilih: string): string {
+  const raw = (namaSyarikatDipilih || '').trim();
+  if (!raw) return '-';
+  return raw.split(',')[0].trim().toUpperCase();
+}
+
+export function getShortSchoolName(nama: string): string {
+  return nama.toUpperCase().replace(/^SEKOLAH KEBANGSAAN\s+/, 'SK ').trim();
+}
+
+function drawPesananSekolahPage(
+  doc: jsPDF,
+  rec: NotaMintaRecord,
+  profile: SchoolProfile
+) {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const marginX = 14;
+  const filledItems = rec.items.filter((i) => i.perihalBarang.trim() !== '');
+
+  doc.setTextColor(0, 0, 0);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('PESANAN SEKOLAH (LAMPIRAN)', marginX, 18);
+
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'normal');
+  const tarikhLabel = rec.tarikhPesanan ? formatTarikhRingkas(rec.tarikhPesanan) : '';
+  const noPesananLabel = (rec.noPesanan || '').trim();
+  const pembekalLabel = getPembekalShortName(rec.namaSyarikatDipilih);
+
+  doc.text('TARIKH', marginX, 27);
+  doc.text(tarikhLabel ? `:  ${tarikhLabel}` : ':', marginX + 34, 27);
+
+  doc.text('NO PESANAN', marginX, 32.5);
+  doc.text(noPesananLabel ? `:  ${noPesananLabel}` : ':', marginX + 34, 32.5);
+
+  doc.text('PEMBEKAL', marginX, 38);
+  doc.setFont('helvetica', 'bold');
+  doc.text(pembekalLabel, pageWidth * 0.56, 38);
+
+  autoTable(doc, {
+    startY: 44,
+    head: [
+      [
+        { content: 'BIL', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } },
+        { content: 'PERIHAL', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } },
+        { content: 'KUANTITI', rowSpan: 2, colSpan: 2, styles: { halign: 'center', valign: 'middle' } },
+        { content: 'HARGA SEUNIT\nDAN DISKAUN', styles: { halign: 'center', valign: 'middle' } },
+        { content: 'HARGA BERSIH', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } },
+      ],
+      [
+        { content: 'RM', styles: { halign: 'center', valign: 'middle' } },
+      ],
+    ],
+    body: filledItems.map((it, idx) => [
+      String(idx + 1),
+      it.perihalBarang.toUpperCase(),
+      String(it.kuantiti),
+      (it.unit || 'UNIT').toUpperCase(),
+      formatNumber(it.hargaUnit),
+      formatNumber(it.anggaranHarga),
+    ]),
+    foot: [
+      [
+        { content: 'JUMLAH KESELURUHAN', colSpan: 5, styles: { halign: 'center', fontStyle: 'bold' } },
+        { content: formatNumber(rec.jumlahKeseluruhan), styles: { halign: 'right', fontStyle: 'bold' } },
+      ],
+    ],
+    theme: 'grid',
+    styles: {
+      fontSize: 8.5,
+      cellPadding: 2.6,
+      textColor: [0, 0, 0],
+      lineColor: [0, 0, 0],
+      lineWidth: 0.25,
+    },
+    headStyles: {
+      fillColor: [255, 255, 255],
+      textColor: [0, 0, 0],
+      fontStyle: 'bold',
+      lineColor: [0, 0, 0],
+      lineWidth: 0.25,
+    },
+    footStyles: {
+      fillColor: [255, 255, 255],
+      textColor: [0, 0, 0],
+      fontStyle: 'bold',
+      lineColor: [0, 0, 0],
+      lineWidth: 0.25,
+    },
+    columnStyles: {
+      0: { cellWidth: 11, halign: 'center' },
+      2: { cellWidth: 16, halign: 'center' },
+      3: { cellWidth: 18, halign: 'center' },
+      4: { cellWidth: 30, halign: 'right' },
+      5: { cellWidth: 28, halign: 'right' },
+    },
+    margin: { left: marginX, right: marginX },
+  });
+
+  const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 120;
+  const sigY = finalY + 10;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.text('DISAHKAN OLEH', marginX, sigY);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text('________________________________', marginX, sigY + 20);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`(${rec.namaPelulus.toUpperCase()})`, marginX, sigY + 25.5);
+  doc.text(rec.jawatanPelulus.toUpperCase(), marginX, sigY + 30.5);
+  doc.text(getShortSchoolName(profile.nama), marginX, sigY + 35.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(90, 96, 110);
+  doc.text(`Rujukan Nota Minta: ${rec.rujukanKami}`, marginX, doc.internal.pageSize.getHeight() - 10);
+}
+
+export function exportPesananSekolahPDF(
+  rec: NotaMintaRecord,
+  profile: SchoolProfile
+) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  drawPesananSekolahPage(doc, rec, profile);
+  doc.save(`Pesanan_Sekolah_Lampiran_${rec.rujukanKami.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`);
+}
+
+export function exportNotaMintaPDF(
+  rec: NotaMintaRecord,
+  profile: SchoolProfile,
+  logoDataUrl?: string | null
+) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const hasLampiran = hasLampiranPesananSekolah(rec);
+  const startY = drawPdfHeader(
+    doc,
+    profile,
+    'Nota Minta',
+    `Rujukan kami: ${rec.rujukanKami}  |  Tarikh: ${formatTarikhRingkas(rec.tarikh)}`,
+    logoDataUrl
+  );
+
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'bolditalic');
+  doc.setTextColor(82, 91, 110);
+  doc.text('UNTUK KEGUNAAN PEJABAT', pageWidth - 14, startY - 4, { align: 'right' });
+
+  doc.setTextColor(0, 0, 0);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text(`NAMA SYARIKAT DIPILIH :  ${(rec.namaSyarikatDipilih || '-').toUpperCase()}`, 14, startY + 2);
+
+  doc.text(`KEPADA :  ${rec.kepada.toUpperCase()}`, 14, startY + 9);
+  doc.text(`DARIPADA :  ${rec.daripada.toUpperCase()}`, 14, startY + 14.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Permohonan Mendapatkan Bekalan Peralatan Bagi Tahun ${rec.tajukTahun}`, 14, startY + 22);
+  doc.text(
+    'Berhubung dengan perkara di atas diharap tuan dapat meluluskan permohonan mendapatkan bekalan seperti berikut :-',
+    14,
+    startY + 27.5
+  );
+
+  autoTable(doc, {
+    startY: startY + 32,
+    head: [[
+      'Bil',
+      'Perihal Barang',
+      'Kuantiti',
+      'Harga/Unit',
+      'Anggaran Harga',
+      'Tarikh Diperlukan',
+      'Catatan oleh / Guru Besar',
+    ]],
+    body: rec.items.map((it, idx) => [
+      String(idx + 1),
+      it.perihalBarang.toUpperCase(),
+      String(it.kuantiti),
+      formatNumber(it.hargaUnit),
+      formatNumber(it.anggaranHarga),
+      it.tarikhDiperlukan ? formatTarikhRingkas(it.tarikhDiperlukan) : '',
+      it.catatanPengurus || '',
+    ]),
+    foot: [[
+      '', 'JUMLAH KESELURUHAN', '', '', formatNumber(rec.jumlahKeseluruhan), '', '',
+    ]],
+    styles: { fontSize: 7.5, cellPadding: 2.2, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.2 },
+    headStyles: { fillColor: [241, 243, 246], textColor: [0, 0, 0], fontStyle: 'bold' },
+    footStyles: { fillColor: [241, 243, 246], textColor: [0, 0, 0], fontStyle: 'bold' },
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      2: { cellWidth: 16, halign: 'center' },
+      3: { cellWidth: 21, halign: 'right' },
+      4: { cellWidth: 23, halign: 'right' },
+      5: { cellWidth: 22, halign: 'center' },
+      6: { cellWidth: 31 },
+    },
+    margin: { left: 14, right: 14 },
+  });
+
+  const afterY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || startY + 90;
+  doc.setFontSize(8.5);
+  doc.setFont('helvetica', 'bold');
+  doc.text(`PERUNTUKAN DIKENAKAN :  ${rec.peruntukanDikenakan.toUpperCase()}`, 14, afterY + 8);
+  doc.text('BAKI PERUNTUKAN SEMASA', 14, afterY + 15);
+  doc.setFont('helvetica', 'normal');
+  doc.text(
+    `RM ${formatNumber(rec.bakiTerkini)} (Baki Terkini)  -  RM ${formatNumber(rec.jumlahKeseluruhan)} (perbelanjaan)  =  RM ${formatNumber(rec.bakiSelepas)}`,
+    14,
+    afterY + 20.5
+  );
+  if (hasLampiran) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8);
+    doc.setTextColor(122, 20, 38);
+    doc.text(
+      '* Nota: Bilangan item melebihi 5 — Sila rujuk Halaman 2 (PESANAN SEKOLAH - LAMPIRAN).',
+      14,
+      afterY + 26.5
+    );
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(8.5);
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.text('Sekian dan terima kasih.', 14, afterY + (hasLampiran ? 33 : 28));
+
+  const sigY = afterY + (hasLampiran ? 44 : 39);
+  doc.text('Yang Benar', 14, sigY);
+  const approvalTitle =
+    rec.status === 'DILULUSKAN'
+      ? 'Permohonan di atas diluluskan'
+      : rec.status === 'TIDAK_DILULUSKAN'
+        ? 'Permohonan di atas Tidak Diluluskan'
+        : 'Permohonan di atas diluluskan / Tidak Diluluskan';
+  doc.text(approvalTitle, 108, sigY);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text('_____________________________', 14, sigY + 14);
+  doc.text('_____________________________', 108, sigY + 14);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`(${rec.namaPemohon.toUpperCase()})`, 14, sigY + 19.5);
+  doc.text(`(${rec.namaPelulus.toUpperCase()})`, 108, sigY + 19.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text(rec.jawatanPemohon.toUpperCase(), 14, sigY + 24);
+  doc.setFont('helvetica', 'bold');
+  doc.text(rec.jawatanPelulus.toUpperCase(), 108, sigY + 24);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text(`TARIKH : ${formatTarikhRingkas(rec.tarikhPemohon)}`, 14, sigY + 28.5);
+  doc.text(`TARIKH : ${rec.tarikhPelulus ? formatTarikhRingkas(rec.tarikhPelulus) : ''}`, 108, sigY + 28.5);
+
+  if (hasLampiran) {
+    doc.addPage();
+    drawPesananSekolahPage(doc, rec, profile);
+  }
+
+  doc.save(`Nota_Minta_${rec.rujukanKami.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`);
 }

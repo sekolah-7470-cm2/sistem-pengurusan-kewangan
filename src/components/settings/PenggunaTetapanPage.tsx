@@ -399,6 +399,22 @@ export function PenggunaTetapanPage({
                   className={`${inputCls} num`}
                 />
               </Field>
+              <Field label="Nama Guru Besar (Pelulus Nota Minta)">
+                <input
+                  type="text"
+                  value={schoolForm.namaGuruBesar}
+                  onChange={(e) => setSchoolForm({ ...schoolForm, namaGuruBesar: e.target.value })}
+                  className={inputCls}
+                />
+              </Field>
+              <Field label="Nama Pembantu Tadbir Kewangan (Pemohon)">
+                <input
+                  type="text"
+                  value={schoolForm.namaPTKewangan}
+                  onChange={(e) => setSchoolForm({ ...schoolForm, namaPTKewangan: e.target.value })}
+                  className={inputCls}
+                />
+              </Field>
               <div className="sm:col-span-2 flex justify-end pt-2">
                 <Button type="submit">Simpan Maklumat Sekolah</Button>
               </div>
